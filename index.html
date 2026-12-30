@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mask Check</title>
+<meta name="description" content="Point your camera at people and see who is wearing a face mask. Runs in your browser. By Mohammed Foysal.">
+<meta name="theme-color" content="#141a26">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141a26'/%3E%3Cellipse cx='16' cy='16' rx='9' ry='11' fill='none' stroke='%235ce0b2' stroke-width='3.4' stroke-dasharray='54 10' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
+<style>
+/* ---------- Look (same colours as the Python program) ---------- */
+:root { color-scheme: dark; --ink: #141a26; --line: #2b3444; --paper: #f6f4f0; --grey: #a3adbb; --mint: #5ce0b2; --coral: #ff7b6e; --amber: #fabe50; --now: var(--grey); }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ink); color: var(--paper); font: 16px/1.5 Rubik, "Segoe UI", sans-serif; }
+video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+h1 { font-weight: 600; line-height: 1; letter-spacing: -.02em; margin: 0; }
+p { margin: 0; }
+a { color: var(--paper); }
+button { font: 500 16px/1.2 Rubik, "Segoe UI", sans-serif; min-height: 46px; padding: 10px 18px; border: 0; border-radius: 12px; cursor: pointer; color: var(--paper); background: var(--line); }
+button:hover { background: #3a465a; }
+button.main { background: var(--mint); color: #0d2a20; }
+button.main:hover { background: #84ecc9; }
+button:disabled { opacity: .6; cursor: wait; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+
+#start { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 32px; max-width: 1080px; margin: auto; padding: 32px clamp(20px, 5vw, 56px); }
+#start h1 { font-size: clamp(46px, 8vw, 88px); }
+#start .words { display: grid; gap: 18px; }
+#start p { color: var(--grey); font-size: 18px; max-width: 42ch; }
+#start #message { color: var(--amber); }
+#start .row { display: flex; flex-wrap: wrap; gap: 12px; }
+#start .row button { min-height: 54px; padding: 14px 24px; font-size: 17px; }
+#start small { color: var(--grey); font-size: 14px; }
+#start svg { width: 100%; max-height: 62vh; }
+
+/* The drawing on the first page puts its mask on and off */
+.arc, .mask, .tag rect { animation: 6s ease-in-out infinite; }
+.arc { fill: none; stroke-width: 9; stroke-linecap: round; animation-name: colour; }
+.mask { animation-name: wear; }
+.tag rect { animation-name: fillcolour; }
+.on { animation: 6s ease-in-out infinite wearing; } .off { animation: 6s ease-in-out infinite bare; }
+@keyframes wear { 0%, 38% { transform: translateY(0); opacity: 1 } 48%, 86% { transform: translateY(130px); opacity: 0 } 96%, 100% { transform: translateY(0); opacity: 1 } }
+@keyframes colour { 0%, 38% { stroke: #5ce0b2 } 48%, 86% { stroke: #ff7b6e } 96%, 100% { stroke: #5ce0b2 } }
+@keyframes fillcolour { 0%, 38% { fill: #5ce0b2 } 48%, 86% { fill: #ff7b6e } 96%, 100% { fill: #5ce0b2 } }
+@keyframes wearing { 0%, 42% { opacity: 1 } 43%, 91% { opacity: 0 } 92%, 100% { opacity: 1 } }
+@keyframes bare { 0%, 42% { opacity: 0 } 43%, 91% { opacity: 1 } 92%, 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .arc, .mask, .tag rect, .on, .off { animation: none; } .arc { stroke: var(--mint); } .tag rect { fill: var(--mint); } .off { opacity: 0; } }
+
+#live { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) 280px; }
+#view { display: grid; place-items: center; overflow: hidden; background: #0c1018; min-height: 0; }
+#stage { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block; }
+#panel { display: flex; flex-direction: column; gap: 22px; padding: 28px 24px; overflow-y: auto; }
+#panel h1 { font-size: 27px; }
+#say { font-weight: 500; font-size: 18px; color: var(--now); }
+#say::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--now); margin-right: 10px; }
+#ring { width: 100%; max-width: 180px; margin: 0 auto; display: block; }
+#ring text { fill: var(--paper); text-anchor: middle; font: 600 25px Rubik, sans-serif; } #ring .small { fill: var(--grey); font: 400 10.5px Rubik, sans-serif; }
+#totals { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin: 0; }
+#totals div { display: flex; flex-direction: column-reverse; }
+#totals dt { color: var(--grey); font-size: 14px; }
+#totals dd { margin: 0; font-size: 38px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
+#tools { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#tools button { padding: 10px 8px; font-size: 15px; }
+
+@media (max-width: 760px) {
+  #start { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 20px; }
+  #start svg { max-height: 36vh; order: -1; }
+  #live { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #panel { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 16px; align-items: center; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+  #panel header { display: none; }
+  #say { grid-column: 1 / -1; }
+  #totals dd { font-size: 30px; }
+  #tools { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); margin: 4px 0 0; }
+  #tools button { font-size: 14px; padding: 8px 4px; }
+}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<input id="file" type="file" accept="image/*" hidden>
+
+<main id="start">
+  <div class="words">
+    <h1>Mask Check</h1>
+    <p>Look into the camera. It sees who is wearing a face mask and counts each person one time.</p>
+    <p id="message" role="status" hidden></p>
+    <div class="row">
+      <button class="main" id="startCamera">Start camera</button>
+      <button id="pickPhoto">Check a photo</button>
+    </div>
+    <small>Your pictures stay on this device. Nothing is uploaded.<br>Made by <a href="https://jowddin.vercel.app">Mohammed Foysal</a>. <a href="https://github.com/jowddin/mask-check">See the code</a></small>
+  </div>
+  <svg viewBox="0 0 400 440" role="img" aria-label="A drawing of a face that puts a mask on and takes it off">
+    <path d="M70 440c6-62 58-84 130-84s124 22 130 84z" fill="#2b3444"/>
+    <path d="M168 300h64v56c0 30-64 30-64 0z" fill="#8f5f46"/>
+    <path d="M108 190c0-84 40-122 92-122s92 38 92 122c0 86-46 146-92 146s-92-60-92-146z" fill="#b57d5e"/>
+    <path d="M102 196c-10-96 36-148 104-148 66 0 102 50 92 148-10-40-22-64-40-78-44 14-90 12-122-4-18 18-28 44-34 82z" fill="#1d1614"/>
+    <g fill="none" stroke="#1d1614" stroke-width="7" stroke-linecap="round"><path d="M138 178q18-12 36-2M226 176q18-10 36 2"/><path d="M172 284q28 18 56 0" stroke="#7a3b32"/><path d="M200 208v34q-2 8-12 8" stroke="#8f5f46" stroke-width="6"/></g>
+    <circle cx="157" cy="202" r="8" fill="#1d1614"/><circle cx="243" cy="202" r="8" fill="#1d1614"/>
+    <g class="mask"><path d="M112 206l24 32M288 206l-24 32" stroke="#dfeef5" stroke-width="4"/><path d="M130 240q70-26 140 0v44q-14 52-70 58-56-6-70-58z" fill="#a9d8ea"/><path d="M134 264q66-14 132 0M136 288q64-8 128 0" stroke="#7fb9d0" stroke-width="3" fill="none"/></g>
+    <path class="arc" d="M200 26a142 176 0 1 1-26 3"/>
+    <g class="tag" font-family="Rubik, sans-serif" font-weight="500" font-size="20" text-anchor="middle" fill="#141a26"><rect x="126" y="358" width="148" height="40" rx="20"/><text class="on" x="200" y="385">Mask on</text><text class="off" x="200" y="385">No mask</text></g>
+  </svg>
+</main>
+
+<main id="live" hidden>
+  <div id="view"><canvas id="stage" role="img" aria-label="Your picture with an arc around each face"></canvas></div>
+  <section id="panel">
+    <header><h1>Mask Check</h1><small style="color:var(--grey)">by Mohammed Foysal</small></header>
+    <p id="say" role="status">Starting</p>
+    <svg id="ring" viewBox="0 0 120 120" aria-hidden="true">
+      <circle id="ringBack" cx="60" cy="60" r="50" fill="none" stroke="#2b3444" stroke-width="10"/>
+      <circle id="ringMask" cx="60" cy="60" r="50" fill="none" stroke="#5ce0b2" stroke-width="10" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
+      <text id="percent" x="60" y="66">0</text><text class="small" id="percentWord" x="60" y="82">people</text>
+    </svg>
+    <dl id="totals"><div><dt>Mask</dt><dd id="maskTotal" style="color:var(--mint)">0</dd></div><div><dt>No mask</dt><dd id="bareTotal" style="color:var(--coral)">0</dd></div></dl>
+    <div id="tools">
+      <button id="save">Save</button><button id="reset">Reset</button><button id="turn">Flip</button><button id="photo">New photo</button><button id="back">Close</button>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js"></script>
+<script>
+/*
+  MASK CHECK for the browser - the same four steps as mask_check.py:
+    1. FIND   the faces             (face_finder_fast.onnx for video, face_finder.onnx for photos)
+    2. CHECK  each face for a mask  (mask_brain.onnx, trained by train.py)
+    3. COUNT  each person one time
+    4. DRAW   the result
+*/
+const $ = id => document.getElementById(id);
+const FACE_SIZE = 64;      // the brain looks at faces of 64 x 64 dots
+const SURE = 0.75;         // below this the page says "Not sure"
+const LOOK = {
+  'mask':     { colour: '#5ce0b2', words: 'Mask on' },
+  'no mask':  { colour: '#ff7b6e', words: 'No mask' },
+  'not sure': { colour: '#fabe50', words: 'Not sure' },
+};
+
+// ---------- Load the models ----------
+const models = {};
+async function loadModel(file) {
+  if (!models[file]) {
+    const answer = await fetch(file);
+    if (!answer.ok) throw new Error('missing ' + file);
+    models[file] = await ort.InferenceSession.create(await answer.arrayBuffer(), { executionProviders: ['wasm'] });
+  }
+  return models[file];
+}
+async function loadAll(video) {
+  if (!window.ort) throw new Error('no library');
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+  const brain = await loadModel('mask_brain.onnx');
+  if (video) {
+    try { return { brain, finder: await loadModel('face_finder_fast.onnx'), size: 320 }; }
+    catch (e) { console.warn('Using the slower face finder:', e.message); }
+  }
+  return { brain, finder: await loadModel('face_finder.onnx'), size: 640 };
+}
+
+// ---------- 1. FIND the faces ----------
+const small = document.createElement('canvas');
+const smallPen = small.getContext('2d', { willReadFrequently: true });
+
+async function findFaces(picture, wide, tall, tools) {
+  const S = tools.size, scale = S / Math.max(wide, tall);
+  small.width = small.height = S;
+  smallPen.fillStyle = '#000';
+  smallPen.fillRect(0, 0, S, S);
+  smallPen.imageSmoothingQuality = 'high';
+  smallPen.drawImage(picture, 0, 0, wide * scale, tall * scale);
+  const dots = smallPen.getImageData(0, 0, S, S).data, n = S * S;
+  const input = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {                       // the finder wants blue, green, red
+    input[i] = dots[i * 4 + 2]; input[n + i] = dots[i * 4 + 1]; input[2 * n + i] = dots[i * 4];
+  }
+  const out = await tools.finder.run({ input: new ort.Tensor('float32', input, [1, 3, S, S]) });
+
+  const found = [];
+  for (const step of [8, 16, 32]) {                   // small, middle and big faces
+    const cls = out['cls_' + step].data, obj = out['obj_' + step].data, box = out['bbox_' + step].data, across = S / step;
+    for (let i = 0; i < cls.length; i++) {
+      const score = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
+      if (score < 0.7) continue;
+      const w = Math.exp(box[i * 4 + 2]) * step, h = Math.exp(box[i * 4 + 3]) * step;
+      const x = (i % across + box[i * 4]) * step - w / 2, y = (Math.floor(i / across) + box[i * 4 + 1]) * step - h / 2;
+      found.push({ score, x: x / scale, y: y / scale, w: w / scale, h: h / scale });
+    }
+  }
+  found.sort((a, b) => b.score - a.score);
+  const faces = [];
+  for (const f of found) if (faces.every(k => overlap(k, f) < 0.3)) faces.push(f);
+  // A face that is cut by the edge of the picture can't be checked fairly
+  return faces.filter(f => f.x >= 1 && f.y >= 1 && f.x + f.w < wide && f.y + f.h < tall);
+}
+function overlap(a, b) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return 0;
+  return w * h / (a.w * a.h + b.w * b.h - w * h);
+}
+
+// ---------- 2. CHECK for a mask ----------
+const cut = document.createElement('canvas');
+const cutPen = cut.getContext('2d', { willReadFrequently: true });
+
+/** Cut a square around the face. Where it goes outside the picture, repeat the edge. */
+function cutFace(picture, wide, tall, face) {
+  const side = Math.max(face.w, face.h) * 1.15, left = face.x + face.w / 2 - side / 2, top = face.y + face.h / 2 - side / 2;
+  const big = Math.max(FACE_SIZE, Math.min(256, Math.round(side / FACE_SIZE) * FACE_SIZE)), k = big / side;
+  cut.width = cut.height = big;
+  cutPen.imageSmoothingQuality = 'high';
+  const x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(wide, left + side), y1 = Math.min(tall, top + side);
+  const ax = Math.ceil((x0 - left) * k), ay = Math.ceil((y0 - top) * k), bx = Math.floor((x1 - left) * k) - 1, by = Math.floor((y1 - top) * k) - 1;
+  cutPen.drawImage(picture, x0, y0, x1 - x0, y1 - y0, (x0 - left) * k, (y0 - top) * k, (x1 - x0) * k, (y1 - y0) * k);
+  const dots = cutPen.getImageData(0, 0, big, big).data, block = big / FACE_SIZE, n = FACE_SIZE * FACE_SIZE;
+  const numbers = new Float32Array(3 * n);
+  for (let y = 0; y < big; y++) for (let x = 0; x < big; x++) {
+    const from = (Math.min(by, Math.max(ay, y)) * big + Math.min(bx, Math.max(ax, x))) * 4;
+    const to = Math.floor(y / block) * FACE_SIZE + Math.floor(x / block);
+    for (let c = 0; c < 3; c++) numbers[c * n + to] += dots[from + 2 - c];
+  }
+  const area = block * block * 127.5;
+  for (let i = 0; i < numbers.length; i++) numbers[i] = numbers[i] / area - 1;
+  return numbers;
+}
+/** The chance of a mask, from 0 (no mask) to 1 (mask). */
+async function checkMask(numbers, brain) {
+  const out = await brain.run({ face: new ort.Tensor('float32', numbers, [1, 3, FACE_SIZE, FACE_SIZE]) });
+  const [bare, mask] = out.scores.data;
+  return 1 / (1 + Math.exp(bare - mask));
+}
+const answerOf = chance => chance >= SURE ? 'mask' : chance <= 1 - SURE ? 'no mask' : 'not sure';
+
+// ---------- 3. COUNT each person one time ----------
+let people = [], total;
+const middle = f => [f.x + f.w / 2, f.y + f.h / 2];
+const distance = (a, b) => Math.hypot(middle(a)[0] - middle(b)[0], middle(a)[1] - middle(b)[1]);
+
+function resetCount() { people = []; total = { 'mask': 0, 'no mask': 0 }; }
+
+function updatePeople(faces, chances) {
+  const now = performance.now();
+  people = people.filter(p => now - p.last < 1500);               // forget who left
+  const free = [...people];
+  return faces.map((face, i) => {
+    free.sort((a, b) => distance(a.face, face) - distance(b.face, face));
+    let p = free[0];
+    if (p && distance(p.face, face) < face.w) {
+      free.shift();
+      p.chance = 0.65 * p.chance + 0.35 * chances[i];             // smooth, no flicker
+    } else people.push(p = { chance: chances[i], since: now, seen: 0, counted: null });
+    p.face = face; p.last = now; p.seen++;
+    // Wait a moment, then count. If they put a mask on later, move them over.
+    const answer = answerOf(p.chance);
+    if (p.seen >= 4 && now - p.since > 700 && answer !== 'not sure' && answer !== p.counted) {
+      if (p.counted) total[p.counted]--;
+      total[answer]++;
+      p.counted = answer;
+    }
+    return p;
+  });
+}
+
+// ---------- 4. DRAW the result ----------
+const stage = $('stage'), pen = stage.getContext('2d');
+
+function drawPicture(picture, wide, tall, shown) {
+  if (stage.width !== wide || stage.height !== tall) { stage.width = wide; stage.height = tall; }
+  pen.drawImage(picture, 0, 0, wide, tall);
+  const view = $('view'), zoom = Math.max(wide / view.clientWidth, tall / view.clientHeight);  // dots per screen dot
+  for (const p of shown) drawPerson(p, zoom, wide, tall);
+}
+/** An arc around the face. The arc is longer when the page is more sure. */
+function drawPerson(p, zoom, wide, tall) {
+  const [cx, cy] = middle(p.face), { colour, words } = LOOK[answerOf(p.chance)], sure = Math.max(p.chance, 1 - p.chance);
+  const rx = p.face.w * 0.78, ry = p.face.h * 0.72, u = zoom * Math.max(0.75, Math.min(1.25, p.face.w / zoom / 130));
+  pen.lineCap = 'round';
+  pen.strokeStyle = 'rgba(246,244,240,.7)'; pen.lineWidth = 1.2 * zoom;
+  pen.beginPath(); pen.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); pen.stroke();
+  pen.strokeStyle = colour; pen.lineWidth = 5 * u;
+  pen.beginPath(); pen.ellipse(cx, cy, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sure); pen.stroke();
+  const text = `${words}  ${Math.min(99, Math.round(sure * 100))}%`;
+  pen.font = `500 ${16 * u}px Rubik, "Segoe UI", sans-serif`;
+  const w = pen.measureText(text).width + 26 * u, h = 30 * u;
+  const x = Math.max(0, Math.min(cx - w / 2, wide - w)), y = Math.max(0, Math.min(cy + ry - h / 2, tall - h));
+  pen.fillStyle = colour; pen.beginPath();
+  if (pen.roundRect) pen.roundRect(x, y, w, h, h / 2); else pen.rect(x, y, w, h);
+  pen.fill();
+  pen.fillStyle = '#141a26'; pen.textBaseline = 'middle'; pen.fillText(text, x + 13 * u, y + h / 2 + u);
+}
+function drawPanel(shown, isPhoto) {
+  const answers = shown.map(p => answerOf(p.chance));
+  const [line, colour] = !shown.length ? [isPhoto ? 'No full face found' : 'Show your full face', 'grey']
+    : answers.includes('no mask') ? ['Please wear a mask', 'coral']
+    : answers.includes('not sure') ? [isPhoto ? 'Not sure about this one' : 'Look at the camera', 'amber'] : ['Thank you!', 'mint'];
+  if ($('say').textContent !== line) $('say').textContent = line;
+  $('panel').style.setProperty('--now', `var(--${colour})`);
+  const everyone = total['mask'] + total['no mask'], share = everyone ? Math.round(total['mask'] / everyone * 100) : 0;
+  $('ringBack').setAttribute('stroke', everyone ? '#ff7b6e' : '#2b3444');
+  $('ringMask').setAttribute('stroke-dasharray', `${share} 100`);
+  $('percent').textContent = everyone ? share + '%' : '0';
+  $('percentWord').textContent = everyone ? 'with mask' : 'people';
+  $('maskTotal').textContent = total['mask'];
+  $('bareTotal').textContent = total['no mask'];
+}
+
+// ---------- Camera ----------
+const video = $('video'), frame = document.createElement('canvas'), framePen = frame.getContext('2d');
+let stream = null, facing = 'user', round = 0;       // round changes when a camera or photo starts or stops
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera here');
+  stream?.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } } });
+  video.srcObject = stream;
+  await video.play();
+}
+function closeCamera() { round++; stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+
+async function startCamera() {
+  closeCamera();
+  const mine = round;
+  busy(true);
+  try {
+    const [tools] = await Promise.all([loadAll(true), openCamera()]);
+    if (mine !== round) return;
+    resetCount();
+    show('live');
+    $('turn').hidden = false; $('photo').hidden = true;
+    watch(mine, tools);
+  } catch (e) { closeCamera(); fail(e); }
+  finally { busy(false); }
+}
+async function watch(mine, tools) {
+  while (mine === round) {
+    const wide = video.videoWidth, tall = video.videoHeight;
+    if (wide && !document.hidden) {
+      if (frame.width !== wide || frame.height !== tall) { frame.width = wide; frame.height = tall; }
+      framePen.setTransform(facing === 'user' ? -1 : 1, 0, 0, 1, facing === 'user' ? wide : 0, 0);   // like a mirror
+      framePen.drawImage(video, 0, 0);
+      try {
+        const faces = await findFaces(frame, wide, tall, tools), chances = [];
+        for (const f of faces) chances.push(await checkMask(cutFace(frame, wide, tall, f), tools.brain));
+        if (mine !== round) return;
+        const shown = updatePeople(faces, chances);
+        drawPicture(frame, wide, tall, shown);
+        drawPanel(shown, false);
+      } catch (e) { if (mine === round) { closeCamera(); fail(e); } return; }
+    }
+    await new Promise(next => setTimeout(next, document.hidden ? 300 : 15));
+  }
+}
+
+// ---------- One photo ----------
+let photoNow = null;
+async function checkPhoto(file) {
+  closeCamera();
+  const mine = round;
+  busy(true);
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode().catch(() => { throw new Error('bad photo'); });
+    const tools = await loadAll(false);
+    const k = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const wide = Math.round(image.naturalWidth * k), tall = Math.round(image.naturalHeight * k);
+    frame.width = wide; frame.height = tall;
+    framePen.imageSmoothingQuality = 'high';
+    framePen.drawImage(image, 0, 0, wide, tall);
+    const shown = [];
+    for (const face of await findFaces(frame, wide, tall, tools))
+      shown.push({ face, chance: await checkMask(cutFace(frame, wide, tall, face), tools.brain) });
+    if (mine !== round) return;
+    resetCount();
+    for (const p of shown) if (answerOf(p.chance) in total) total[answerOf(p.chance)]++;
+    show('live');
+    $('turn').hidden = true; $('photo').hidden = false;
+    photoNow = () => drawPicture(frame, wide, tall, shown);
+    photoNow(); drawPanel(shown, true);
+  } catch (e) { fail(e); }
+  finally { URL.revokeObjectURL(url); busy(false); }
+}
+
+// ---------- Buttons and messages ----------
+function show(id) {
+  for (const page of ['start', 'live']) $(page).hidden = page !== id;
+  $('reset').hidden = !stream;
+  $('message').hidden = true;
+  photoNow = null;
+}
+function busy(on) {
+  for (const id of ['startCamera', 'pickPhoto', 'turn', 'photo']) $(id).disabled = on;
+  $('startCamera').textContent = on ? 'Loading' : 'Start camera';
+}
+function fail(e) {
+  console.error(e);
+  show('start');
+  const text = String(e.message);
+  $('message').textContent =
+    e.name === 'NotAllowedError' ? 'The camera is blocked. Allow the camera for this page in your browser, then try again.' :
+    e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'No camera was found. You can check a photo.' :
+    e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' :
+    text === 'no camera here' ? 'This browser can\'t open the camera. Open this page in Chrome or Safari.' :
+    text === 'bad photo' ? 'This photo can\'t be opened. Try a JPG or PNG picture.' :
+    text.startsWith('missing') ? `The file "${text.slice(8)}" is not next to this page on GitHub.` :
+    location.protocol === 'file:' ? 'Open this page from its web address, not as a file on your computer.' :
+    'The page could not load. Check your internet and try again.';
+  $('message').hidden = false;
+}
+$('startCamera').onclick = startCamera;
+$('turn').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+$('pickPhoto').onclick = $('photo').onclick = () => $('file').click();
+$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) checkPhoto(f); };
+$('reset').onclick = resetCount;
+$('back').onclick = () => { closeCamera(); show('start'); };
+$('save').onclick = () => stage.toBlob(blob => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'mask-check.png';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+});
+addEventListener('resize', () => photoNow?.());
+resetCount();
+</script>
+</body>
+</html>
